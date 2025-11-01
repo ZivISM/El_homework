@@ -1,6 +1,36 @@
 # DevOps Project
 
-This project demonstrates a complete DevOps implementation with four main components:
+This project demonstrates a complete DevOps implementation with five main components:
+
+## 🆕 0. Claude Code Review Agent Workflow
+
+**NEW!** A comprehensive end-to-end code review automation system using Claude Code.
+
+- **Location**: `code-review/`
+- **Features**:
+  - Intelligent code review with security analysis
+  - Custom slash commands for different review types
+  - Coding standards enforcement
+  - CI/CD integration (GitHub Actions, GitLab CI, Jenkins)
+  - Pre-commit hooks for automated checks
+  - Sample code examples with issues
+
+**Quick Start**:
+```bash
+# Review a file
+/review src/app.py
+
+# Security-focused review
+/review-security src/
+
+# Standards compliance
+/review-standards .
+
+# Pull request review
+/review-pr
+```
+
+**Documentation**: See [`code-review/README.md`](code-review/README.md) and [`code-review/QUICKSTART.md`](code-review/QUICKSTART.md)
 
 ## 1. Docker Container Monitor & Nginx Proxy
 
@@ -98,6 +128,12 @@ kubectl get deployment nginx-app -w
 
 ```
 .
+├── code-review/          # Claude Code review agent workflow
+│   ├── .claude/         # Custom slash commands
+│   ├── standards/       # Coding standards configuration
+│   ├── examples/        # Sample code for testing
+│   ├── scripts/         # Automation scripts
+│   └── ci-integration/  # CI/CD pipeline configurations
 ├── docker-monitor/       # Flask app for monitoring Docker containers
 ├── nginx-proxy/          # Nginx reverse proxy configuration
 ├── jenkins/              # Jenkins job configurations and Jenkinsfiles
@@ -110,9 +146,10 @@ kubectl get deployment nginx-app -w
 ## Getting Started
 
 1. Clone this repository
-2. Set up Jenkins using the provided configuration
-3. Deploy to Kubernetes using the Terraform scripts
-4. Test autoscaling with KEDA scripts
+2. **NEW!** Try the code review workflow: `/review code-review/examples/bad_example.py`
+3. Set up Jenkins using the provided configuration
+4. Deploy to Kubernetes using the Terraform scripts
+5. Test autoscaling with KEDA scripts
 
 ## Requirements
 

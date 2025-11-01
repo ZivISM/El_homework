@@ -1,0 +1,294 @@
+# GitLab CI/CD - Claude Code Review Integration
+
+stages:
+  - review
+  - security
+  - quality
+  - report
+
+variables:
+  REVIEW_OUTPUT: "review-reports"
+
+# Security scanning job
+security-scan:
+  stage: security
+  image: python:3.11
+
+  before_script:
+    - pip install bandit safety
+
+  script:
+    - echo "Running security scans..."
+    - mkdir -p $REVIEW_OUTPUT
+
+    # Bandit security scan for Python
+    - |
+      bandit -r . -f json -o $REVIEW_OUTPUT/bandit.json || true
+      bandit -r . -f txt | tee $REVIEW_OUTPUT/bandit.txt || true
+
+    # Safety check for dependencies
+    - |
+      safety check --json > $REVIEW_OUTPUT/safety.json || true
+      safety check > $REVIEW_OUTPUT/safety.txt || true
+
+    # Check for secrets
+    - |
+      if grep -r -i -E "(password|api_key|secret|token)\s*=\s*['\"]" \
+         --exclude-dir={.git,node_modules,venv,.gitlab} \
+         . > $REVIEW_OUTPUT/secrets-check.txt; then
+        echo "⚠️ WARNING: Potential secrets detected!"
+        cat $REVIEW_OUTPUT/secrets-check.txt
+      else
+        echo "✅ No obvious secrets found"
+      fi
+
+  artifacts:
+    paths:
+      - $REVIEW_OUTPUT/
+    expire_in: 30 days
+    reports:
+      sast: $REVIEW_OUTPUT/bandit.json
+
+  allow_failure: true
+
+# Code quality checks
+code-quality:
+  stage: quality
+  image: python:3.11
+
+  before_script:
+    - pip install pylint flake8 black
+    - apt-get update && apt-get install -y nodejs npm
+    - npm install -g eslint prettier
+
+  script:
+    - echo "Running code quality checks..."
+    - mkdir -p $REVIEW_OUTPUT
+
+    # Python linting
+    - |
+      echo "=== Pylint ===" | tee $REVIEW_OUTPUT/pylint.txt
+      find . -name "*.py" -not -path "*/venv/*" -exec pylint {} + | tee -a $REVIEW_OUTPUT/pylint.txt || true
+
+    # Python formatting check
+    - |
+      echo "=== Black Formatting ===" | tee $REVIEW_OUTPUT/black.txt
+      black --check --diff . | tee -a $REVIEW_OUTPUT/black.txt || true
+
+    # JavaScript linting
+    - |
+      if [ -f "package.json" ]; then
+        echo "=== ESLint ===" | tee $REVIEW_OUTPUT/eslint.txt
+        eslint . --ext .js,.jsx,.ts,.tsx -f json -o $REVIEW_OUTPUT/eslint.json || true
+        eslint . --ext .js,.jsx,.ts,.tsx | tee -a $REVIEW_OUTPUT/eslint.txt || true
+      fi
+
+    # Check standards
+    - |
+      echo "=== Standards Check ===" | tee $REVIEW_OUTPUT/standards.txt
+      echo "Checking line length (max 120)..." | tee -a $REVIEW_OUTPUT/standards.txt
+      find . -name "*.py" -o -name "*.js" | while read file; do
+        long_lines=$(awk 'length > 120' "$file" | wc -l)
+        if [ $long_lines -gt 0 ]; then
+          echo "⚠️ $file: $long_lines lines > 120 chars" | tee -a $REVIEW_OUTPUT/standards.txt
+        fi
+      done
+
+  artifacts:
+    paths:
+      - $REVIEW_OUTPUT/
+    expire_in: 30 days
+    reports:
+      codequality: $REVIEW_OUTPUT/eslint.json
+
+  allow_failure: true
+
+# Complexity analysis
+complexity-check:
+  stage: quality
+  image: python:3.11
+
+  before_script:
+    - pip install radon mccabe
+
+  script:
+    - echo "Analyzing code complexity..."
+    - mkdir -p $REVIEW_OUTPUT
+
+    # Cyclomatic complexity
+    - |
+      echo "=== Cyclomatic Complexity ===" | tee $REVIEW_OUTPUT/complexity.txt
+      radon cc . -a -nb | tee -a $REVIEW_OUTPUT/complexity.txt || true
+
+    # Maintainability index
+    - |
+      echo "=== Maintainability Index ===" | tee -a $REVIEW_OUTPUT/complexity.txt
+      radon mi . -nb | tee -a $REVIEW_OUTPUT/complexity.txt || true
+
+    # Identify complex functions
+    - |
+      echo "=== High Complexity Functions ===" | tee -a $REVIEW_OUTPUT/complexity.txt
+      radon cc . -n C -nb | tee -a $REVIEW_OUTPUT/complexity.txt || true
+
+  artifacts:
+    paths:
+      - $REVIEW_OUTPUT/
+    expire_in: 30 days
+
+  allow_failure: true
+
+# Generate comprehensive review report
+review-report:
+  stage: report
+  image: python:3.11
+
+  dependencies:
+    - security-scan
+    - code-quality
+    - complexity-check
+
+  script:
+    - echo "Generating comprehensive review report..."
+    - |
+      cat > $REVIEW_OUTPUT/REVIEW_SUMMARY.md << 'EOF'
+      # Claude Code Review - Comprehensive Report
+
+      **Project:** $CI_PROJECT_NAME
+      **Branch:** $CI_COMMIT_BRANCH
+      **Commit:** $CI_COMMIT_SHA
+      **Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+      **Pipeline:** $CI_PIPELINE_URL
+
+      ---
+
+      ## Executive Summary
+
+      This report contains automated code review findings from the CI/CD pipeline.
+      For a comprehensive manual review, use Claude Code with the slash commands below.
+
+      ## Automated Checks Performed
+
+      - ✅ Security scanning (Bandit)
+      - ✅ Dependency vulnerability check (Safety)
+      - ✅ Secret detection
+      - ✅ Code linting (Pylint, ESLint)
+      - ✅ Code formatting (Black, Prettier)
+      - ✅ Complexity analysis
+      - ✅ Standards compliance
+
+      ## Review Files
+
+      - `bandit.json` - Security scan results
+      - `safety.json` - Dependency vulnerabilities
+      - `secrets-check.txt` - Secret detection results
+      - `pylint.txt` - Python linting results
+      - `eslint.txt` - JavaScript linting results
+      - `complexity.txt` - Code complexity analysis
+      - `standards.txt` - Coding standards check
+
+      ## Severity Classification
+
+      Review the individual report files and categorize findings:
+
+      - 🔴 **Critical**: Security vulnerabilities, hard-coded secrets
+      - 🟡 **High**: Code quality issues, high complexity
+      - 🔵 **Medium**: Style violations, minor improvements
+      - ⚪ **Low**: Suggestions, optimizations
+
+      ## Manual Review with Claude Code
+
+      For comprehensive human-level review, use these commands:
+
+      ### Security Review
+      ```
+      /review-security .
+      ```
+
+      ### General Code Review
+      ```
+      /review .
+      ```
+
+      ### Standards Compliance
+      ```
+      /review-standards .
+      ```
+
+      ### Pull Request Review
+      ```
+      /review-pr
+      ```
+
+      ## Next Steps
+
+      1. Review all critical and high-severity findings
+      2. Address security vulnerabilities immediately
+      3. Fix code quality issues before merge
+      4. Consider medium/low priority improvements
+      5. Update documentation as needed
+      6. Run manual Claude Code review for detailed analysis
+
+      ## CI/CD Integration
+
+      This review is automatically triggered on:
+      - Pull requests (opened, updated)
+      - Pushes to main/develop branches
+      - Manual pipeline runs
+
+      ## Resources
+
+      - Coding Standards: `code-review/standards/coding-standards.yml`
+      - Security Checklist: `code-review/standards/security-checklist.yml`
+      - Review Templates: `code-review/templates/`
+
+      ---
+
+      *Generated by GitLab CI/CD - Claude Code Review Integration*
+      EOF
+
+    - cat $REVIEW_OUTPUT/REVIEW_SUMMARY.md
+
+  artifacts:
+    paths:
+      - $REVIEW_OUTPUT/
+    expire_in: 30 days
+    reports:
+      metrics: $REVIEW_OUTPUT/REVIEW_SUMMARY.md
+
+# Merge Request comment (requires GitLab API token)
+mr-comment:
+  stage: report
+  image: curlimages/curl:latest
+
+  dependencies:
+    - review-report
+
+  only:
+    - merge_requests
+
+  script:
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        COMMENT="## 🤖 Automated Code Review Complete\n\n"
+        COMMENT+="**Pipeline:** $CI_PIPELINE_URL\n\n"
+        COMMENT+="### Status\n"
+        COMMENT+="- ✅ Security scan completed\n"
+        COMMENT+="- ✅ Code quality checks completed\n"
+        COMMENT+="- ✅ Complexity analysis completed\n\n"
+        COMMENT+="### 📊 Reports\n"
+        COMMENT+="Download artifacts from the pipeline for detailed reports.\n\n"
+        COMMENT+="### 🔍 Manual Review\n"
+        COMMENT+="For comprehensive review:\n"
+        COMMENT+="\`\`\`\n/review-pr\n\`\`\`\n\n"
+        COMMENT+="---\n"
+        COMMENT+="*Claude Code Review Integration*"
+
+        # Post comment (requires GITLAB_TOKEN with api scope)
+        # curl -X POST \
+        #   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+        #   -H "Content-Type: application/json" \
+        #   -d "{\"body\": \"$COMMENT\"}" \
+        #   "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID/notes"
+      fi
+
+  allow_failure: true

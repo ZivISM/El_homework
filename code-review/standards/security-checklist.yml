@@ -1,0 +1,425 @@
+# Security Review Checklist
+# Version: 1.0.0
+# Based on OWASP Top 10 and security best practices
+
+---
+version: "1.0.0"
+
+# Authentication & Authorization
+authentication:
+  - id: AUTH-001
+    severity: critical
+    category: "Authentication"
+    check: "Strong password policy enforced"
+    description: "Passwords must meet minimum complexity requirements"
+    requirements:
+      - "Minimum 8 characters"
+      - "Mix of uppercase, lowercase, numbers, symbols"
+      - "No common passwords"
+
+  - id: AUTH-002
+    severity: critical
+    category: "Authentication"
+    check: "Multi-factor authentication available"
+    description: "MFA should be supported for sensitive operations"
+
+  - id: AUTH-003
+    severity: critical
+    category: "Authentication"
+    check: "Session management secure"
+    requirements:
+      - "Session tokens are random and unpredictable"
+      - "Sessions expire after inactivity"
+      - "Sessions invalidated on logout"
+      - "Concurrent session limits"
+
+  - id: AUTH-004
+    severity: critical
+    category: "Authorization"
+    check: "Authorization checks on all sensitive operations"
+    description: "Every protected resource must verify user permissions"
+
+  - id: AUTH-005
+    severity: high
+    category: "Authorization"
+    check: "Principle of least privilege applied"
+    description: "Users should have minimal necessary permissions"
+
+# Input Validation
+input_validation:
+  - id: INPUT-001
+    severity: critical
+    category: "Input Validation"
+    check: "All user inputs validated"
+    validation_types:
+      - "Type validation"
+      - "Length validation"
+      - "Range validation"
+      - "Format validation"
+      - "Whitelist validation"
+
+  - id: INPUT-002
+    severity: critical
+    category: "Input Validation"
+    check: "File upload restrictions"
+    requirements:
+      - "File type validation"
+      - "File size limits"
+      - "Scan for malware"
+      - "Store in safe location"
+
+  - id: INPUT-003
+    severity: high
+    category: "Input Validation"
+    check: "Input sanitization before processing"
+    description: "Remove or encode dangerous characters"
+
+# Injection Prevention
+injection:
+  - id: INJ-001
+    severity: critical
+    category: "SQL Injection"
+    check: "Parameterized queries used"
+    bad_patterns:
+      - "String concatenation in SQL"
+      - "User input directly in query"
+    good_patterns:
+      - "Prepared statements"
+      - "ORM usage"
+      - "Parameterized queries"
+
+  - id: INJ-002
+    severity: critical
+    category: "Command Injection"
+    check: "No command execution with user input"
+    dangerous_functions:
+      python: ["eval", "exec", "os.system", "subprocess with shell=True"]
+      javascript: ["eval", "Function constructor", "setTimeout with string"]
+
+  - id: INJ-003
+    severity: critical
+    category: "LDAP Injection"
+    check: "LDAP queries properly escaped"
+
+  - id: INJ-004
+    severity: high
+    category: "XPath Injection"
+    check: "XPath queries parameterized"
+
+  - id: INJ-005
+    severity: high
+    category: "Template Injection"
+    check: "Template engines not processing user input"
+
+# Cross-Site Scripting (XSS)
+xss:
+  - id: XSS-001
+    severity: critical
+    category: "XSS Prevention"
+    check: "Output encoding implemented"
+    contexts:
+      - "HTML context"
+      - "JavaScript context"
+      - "URL context"
+      - "CSS context"
+
+  - id: XSS-002
+    severity: high
+    category: "XSS Prevention"
+    check: "Content Security Policy configured"
+
+  - id: XSS-003
+    severity: high
+    category: "XSS Prevention"
+    check: "DOM-based XSS prevented"
+    dangerous_sinks:
+      - "innerHTML"
+      - "outerHTML"
+      - "document.write"
+      - "eval"
+
+# Sensitive Data Protection
+sensitive_data:
+  - id: DATA-001
+    severity: critical
+    category: "Secrets Management"
+    check: "No hard-coded credentials"
+    search_patterns:
+      - "password ="
+      - "api_key ="
+      - "secret ="
+      - "token ="
+    file_patterns:
+      - ".env files in git"
+      - "credentials.json"
+      - "config with secrets"
+
+  - id: DATA-002
+    severity: critical
+    category: "Encryption"
+    check: "Sensitive data encrypted at rest"
+    examples:
+      - "Passwords hashed (bcrypt, argon2)"
+      - "PII encrypted"
+      - "Financial data encrypted"
+
+  - id: DATA-003
+    severity: critical
+    category: "Encryption"
+    check: "Data encrypted in transit (TLS/SSL)"
+    requirements:
+      - "HTTPS enforced"
+      - "TLS 1.2+ used"
+      - "Strong cipher suites"
+
+  - id: DATA-004
+    severity: high
+    category: "Logging"
+    check: "Sensitive data not logged"
+    never_log:
+      - "Passwords"
+      - "Credit card numbers"
+      - "API keys"
+      - "Session tokens"
+      - "PII (unless necessary)"
+
+  - id: DATA-005
+    severity: high
+    category: "Data Exposure"
+    check: "Error messages don't expose sensitive info"
+    avoid:
+      - "Stack traces to users"
+      - "Database errors to users"
+      - "File paths in errors"
+
+# Cryptography
+cryptography:
+  - id: CRYPTO-001
+    severity: critical
+    category: "Cryptography"
+    check: "Strong algorithms used"
+    approved:
+      hashing: ["SHA-256", "SHA-512", "bcrypt", "argon2"]
+      encryption: ["AES-256", "ChaCha20"]
+    banned:
+      - "MD5"
+      - "SHA-1"
+      - "DES"
+      - "RC4"
+
+  - id: CRYPTO-002
+    severity: critical
+    category: "Cryptography"
+    check: "Proper key management"
+    requirements:
+      - "Keys stored securely (vault)"
+      - "Keys rotated regularly"
+      - "Keys never hard-coded"
+      - "Key length adequate"
+
+  - id: CRYPTO-003
+    severity: high
+    category: "Cryptography"
+    check: "Cryptographically secure random numbers"
+    use:
+      python: "secrets module"
+      javascript: "crypto.getRandomValues()"
+    avoid:
+      python: "random module for secrets"
+      javascript: "Math.random() for secrets"
+
+  - id: CRYPTO-004
+    severity: high
+    category: "Cryptography"
+    check: "No custom crypto implementations"
+    description: "Use well-tested libraries, don't roll your own crypto"
+
+# API Security
+api_security:
+  - id: API-001
+    severity: critical
+    category: "API Security"
+    check: "API authentication required"
+    methods:
+      - "API keys"
+      - "OAuth 2.0"
+      - "JWT tokens"
+
+  - id: API-002
+    severity: high
+    category: "API Security"
+    check: "Rate limiting implemented"
+
+  - id: API-003
+    severity: high
+    category: "API Security"
+    check: "CORS properly configured"
+    avoid:
+      - "Access-Control-Allow-Origin: *"
+
+  - id: API-004
+    severity: medium
+    category: "API Security"
+    check: "Input size limits enforced"
+    limits:
+      - "Request body size"
+      - "Parameter length"
+      - "Array length"
+
+# Dependency Security
+dependencies:
+  - id: DEP-001
+    severity: high
+    category: "Dependencies"
+    check: "Dependencies up to date"
+    tools:
+      python: "pip-audit, safety"
+      javascript: "npm audit, snyk"
+
+  - id: DEP-002
+    severity: high
+    category: "Dependencies"
+    check: "No known vulnerabilities"
+
+  - id: DEP-003
+    severity: medium
+    category: "Dependencies"
+    check: "Minimal dependencies used"
+    description: "Each dependency increases attack surface"
+
+  - id: DEP-004
+    severity: medium
+    category: "Dependencies"
+    check: "Dependency integrity verified"
+    methods:
+      - "Lock files used"
+      - "Checksums verified"
+
+# Error Handling
+error_handling:
+  - id: ERR-001
+    severity: high
+    category: "Error Handling"
+    check: "Errors don't expose system details"
+    hide:
+      - "Stack traces"
+      - "Database errors"
+      - "Server paths"
+      - "Software versions"
+
+  - id: ERR-002
+    severity: medium
+    category: "Error Handling"
+    check: "Generic error messages for users"
+
+  - id: ERR-003
+    severity: medium
+    category: "Error Handling"
+    check: "Detailed errors logged securely"
+
+# Access Control
+access_control:
+  - id: AC-001
+    severity: critical
+    category: "Access Control"
+    check: "Default deny policy"
+    description: "Explicitly grant access, deny by default"
+
+  - id: AC-002
+    severity: critical
+    category: "Access Control"
+    check: "No insecure direct object references"
+    example: "Don't use /user/123 if user can change 123 to access others"
+
+  - id: AC-003
+    severity: high
+    category: "Access Control"
+    check: "CORS/CSRF protection"
+
+# Security Headers
+security_headers:
+  - id: HEAD-001
+    severity: high
+    category: "Security Headers"
+    required_headers:
+      - "Content-Security-Policy"
+      - "X-Content-Type-Options: nosniff"
+      - "X-Frame-Options: DENY"
+      - "Strict-Transport-Security"
+      - "X-XSS-Protection: 1; mode=block"
+
+# Container Security
+container_security:
+  - id: CONT-001
+    severity: high
+    category: "Container Security"
+    check: "Run as non-root user"
+
+  - id: CONT-002
+    severity: high
+    category: "Container Security"
+    check: "Minimal base image"
+
+  - id: CONT-003
+    severity: medium
+    category: "Container Security"
+    check: "No secrets in image layers"
+
+  - id: CONT-004
+    severity: medium
+    category: "Container Security"
+    check: "Image scanning for vulnerabilities"
+
+# Cloud Security
+cloud_security:
+  - id: CLOUD-001
+    severity: critical
+    category: "Cloud Security"
+    check: "Least privilege IAM policies"
+
+  - id: CLOUD-002
+    severity: critical
+    category: "Cloud Security"
+    check: "Encryption enabled"
+
+  - id: CLOUD-003
+    severity: high
+    category: "Cloud Security"
+    check: "Network segmentation"
+
+  - id: CLOUD-004
+    severity: high
+    category: "Cloud Security"
+    check: "Audit logging enabled"
+
+# OWASP Top 10 (2021) Mapping
+owasp_top_10:
+  A01_broken_access_control:
+    checks: ["AUTH-004", "AC-001", "AC-002"]
+
+  A02_cryptographic_failures:
+    checks: ["DATA-002", "DATA-003", "CRYPTO-001", "CRYPTO-002"]
+
+  A03_injection:
+    checks: ["INJ-001", "INJ-002", "INJ-003", "INJ-004", "INJ-005"]
+
+  A04_insecure_design:
+    checks: ["AUTH-005", "AC-001"]
+
+  A05_security_misconfiguration:
+    checks: ["HEAD-001", "ERR-001", "API-003"]
+
+  A06_vulnerable_components:
+    checks: ["DEP-001", "DEP-002"]
+
+  A07_identification_auth_failures:
+    checks: ["AUTH-001", "AUTH-002", "AUTH-003"]
+
+  A08_software_data_integrity:
+    checks: ["DEP-004", "CRYPTO-002"]
+
+  A09_logging_monitoring_failures:
+    checks: ["DATA-004", "ERR-003", "CLOUD-004"]
+
+  A10_ssrf:
+    checks: ["INPUT-001", "INPUT-003"]

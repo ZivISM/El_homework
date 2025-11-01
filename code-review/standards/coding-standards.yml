@@ -1,0 +1,327 @@
+# Code Review Standards Configuration
+# Version: 1.0.0
+# Last Updated: 2025-11-01
+
+# This file defines the coding standards enforced during code reviews
+# Standards are organized by language and category
+
+---
+version: "1.0.0"
+
+# Global Standards (apply to all languages)
+global:
+  file:
+    max_lines: 500
+    max_line_length: 120
+    encoding: "utf-8"
+    newline_at_eof: true
+    no_trailing_whitespace: true
+
+  naming:
+    descriptive_names: true
+    min_variable_name_length: 2
+    max_variable_name_length: 50
+    avoid_single_letter: true  # except for loops (i, j, k)
+    boolean_prefix: ["is", "has", "should", "can", "will"]
+
+  functions:
+    max_lines: 50
+    max_parameters: 5
+    max_complexity: 10  # cyclomatic complexity
+    single_responsibility: true
+    descriptive_names: true
+
+  classes:
+    max_lines: 300
+    max_methods: 20
+    single_responsibility: true
+
+  comments:
+    require_complex_logic: true
+    require_public_api: true
+    no_commented_code: true
+    todo_format: "TODO(author): description"
+    fixme_format: "FIXME(author): description"
+
+  imports:
+    no_wildcard: true  # avoid import *
+    alphabetical_order: true
+    group_by_type: true  # stdlib, third-party, local
+    no_unused: true
+
+  error_handling:
+    no_bare_except: true
+    specific_exceptions: true
+    meaningful_messages: true
+    no_silent_failures: true
+    cleanup_resources: true
+
+  security:
+    no_hardcoded_secrets: true
+    no_sql_injection: true
+    validate_inputs: true
+    sanitize_outputs: true
+
+  performance:
+    no_premature_optimization: true
+    avoid_nested_loops: true  # max 3 levels
+    use_appropriate_data_structures: true
+
+  testing:
+    min_coverage: 80  # percentage
+    test_edge_cases: true
+    test_error_paths: true
+    meaningful_test_names: true
+
+# Python-specific standards
+python:
+  version: "3.8+"
+  style_guide: "PEP 8"
+
+  naming:
+    variables: "snake_case"
+    functions: "snake_case"
+    classes: "PascalCase"
+    constants: "UPPER_SNAKE_CASE"
+    private_prefix: "_"
+
+  formatting:
+    indentation: 4  # spaces
+    quotes: "double"  # prefer double quotes
+    blank_lines_top_level: 2
+    blank_lines_methods: 1
+
+  imports:
+    order:
+      - "stdlib"
+      - "third-party"
+      - "local"
+    formatting: "one per line"
+
+  type_hints:
+    required: true
+    function_signatures: true
+    return_types: true
+
+  docstrings:
+    style: "Google"  # or "NumPy", "Sphinx"
+    required_for:
+      - "public_functions"
+      - "public_classes"
+      - "public_methods"
+      - "modules"
+    format: |
+      """Brief description.
+
+      Longer description if needed.
+
+      Args:
+          param1: Description
+          param2: Description
+
+      Returns:
+          Description of return value
+
+      Raises:
+          ExceptionType: When and why
+      """
+
+  best_practices:
+    use_context_managers: true  # with statements
+    use_comprehensions: true  # when readable
+    avoid_mutable_defaults: true
+    use_pathlib: true  # over os.path
+    f_strings_over_format: true
+
+# JavaScript/TypeScript standards
+javascript:
+  version: "ES6+"
+
+  naming:
+    variables: "camelCase"
+    functions: "camelCase"
+    classes: "PascalCase"
+    constants: "UPPER_SNAKE_CASE"
+    private_prefix: "_"
+
+  formatting:
+    indentation: 2  # spaces
+    quotes: "single"
+    semicolons: true
+    trailing_commas: true
+
+  best_practices:
+    use_const: true  # prefer const over let
+    no_var: true
+    use_arrow_functions: true
+    use_template_literals: true
+    strict_equality: true  # === instead of ==
+    async_await_over_promises: true
+
+typescript:
+  extends: "javascript"
+
+  type_safety:
+    strict_mode: true
+    no_implicit_any: true
+    no_unsafe_any: false
+    strict_null_checks: true
+
+  best_practices:
+    prefer_interfaces: true
+    use_enums: true
+    explicit_return_types: true
+
+# Go standards
+go:
+  version: "1.19+"
+  style_guide: "Effective Go"
+
+  naming:
+    variables: "camelCase"
+    functions: "CamelCase"  # exported or camelCase unexported
+    constants: "CamelCase or UPPER_SNAKE_CASE"
+
+  formatting:
+    use_gofmt: true
+
+  best_practices:
+    error_handling: "explicit"
+    use_defer: true
+    prefer_composition: true
+
+# Java standards
+java:
+  version: "11+"
+
+  naming:
+    variables: "camelCase"
+    functions: "camelCase"
+    classes: "PascalCase"
+    constants: "UPPER_SNAKE_CASE"
+    interfaces: "PascalCase"
+
+  formatting:
+    indentation: 4
+    braces: "K&R"  # opening brace on same line
+
+  best_practices:
+    use_try_with_resources: true
+    prefer_immutable: true
+    use_optionals: true
+
+# SQL standards
+sql:
+  naming:
+    tables: "snake_case"
+    columns: "snake_case"
+
+  formatting:
+    keywords_uppercase: true
+    indentation: 2
+
+  best_practices:
+    use_parameterized_queries: true
+    no_select_star: true
+    use_indexes: true
+
+# Docker standards
+docker:
+  best_practices:
+    use_official_base_images: true
+    specific_versions: true  # avoid 'latest'
+    minimize_layers: true
+    use_multi_stage: true
+    non_root_user: true
+    .dockerignore: true
+    health_checks: true
+
+# Kubernetes standards
+kubernetes:
+  best_practices:
+    resource_limits: true
+    liveness_probes: true
+    readiness_probes: true
+    use_secrets: true  # for sensitive data
+    namespace_isolation: true
+    rbac_enabled: true
+
+# Git standards
+git:
+  commits:
+    message_format: "conventional"  # type(scope): description
+    types: ["feat", "fix", "docs", "style", "refactor", "test", "chore"]
+    max_subject_length: 72
+    body_wrap: 72
+
+  branches:
+    naming: "type/description"
+    types: ["feature", "bugfix", "hotfix", "release"]
+
+  pr:
+    require_description: true
+    require_tests: true
+    require_review: true
+    no_merge_conflicts: true
+
+# Documentation standards
+documentation:
+  readme:
+    required_sections:
+      - "Overview"
+      - "Installation"
+      - "Usage"
+      - "Configuration"
+      - "Contributing"
+      - "License"
+
+  api_docs:
+    format: "OpenAPI 3.0"
+    keep_updated: true
+
+  inline_comments:
+    explain_why_not_what: true
+    update_with_code: true
+
+# Code Review Checklist
+review_checklist:
+  - category: "Functionality"
+    items:
+      - "Code does what it's supposed to do"
+      - "Edge cases are handled"
+      - "Error cases are handled"
+      - "No obvious bugs"
+
+  - category: "Code Quality"
+    items:
+      - "Code is readable and maintainable"
+      - "No code duplication"
+      - "Functions are focused and small"
+      - "Naming is clear and consistent"
+      - "No magic numbers or strings"
+
+  - category: "Testing"
+    items:
+      - "Tests are included"
+      - "Tests cover edge cases"
+      - "Tests are clear and maintainable"
+      - "All tests pass"
+
+  - category: "Security"
+    items:
+      - "No security vulnerabilities"
+      - "Inputs are validated"
+      - "No hardcoded secrets"
+      - "Authentication/authorization correct"
+
+  - category: "Performance"
+    items:
+      - "No obvious performance issues"
+      - "Appropriate data structures used"
+      - "Database queries optimized"
+
+  - category: "Documentation"
+    items:
+      - "Public APIs documented"
+      - "Complex logic explained"
+      - "README updated if needed"
