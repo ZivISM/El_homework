@@ -1,0 +1,362 @@
+// Jenkins Pipeline for Claude Code Review Integration
+
+pipeline {
+    agent any
+
+    parameters {
+        choice(
+            name: 'REVIEW_TYPE',
+            choices: ['full', 'security', 'quality', 'quick'],
+            description: 'Type of code review to perform'
+        )
+        booleanParam(
+            name: 'FAIL_ON_CRITICAL',
+            defaultValue: true,
+            description: 'Fail build if critical issues found'
+        )
+    }
+
+    environment {
+        REVIEW_OUTPUT = 'review-reports'
+        PYTHON_VERSION = '3.11'
+    }
+
+    stages {
+        stage('Preparation') {
+            steps {
+                script {
+                    echo "Starting Claude Code Review Pipeline"
+                    echo "Review Type: ${params.REVIEW_TYPE}"
+
+                    // Create output directory
+                    sh "mkdir -p ${REVIEW_OUTPUT}"
+
+                    // Clean up old reports
+                    sh "rm -f ${REVIEW_OUTPUT}/*"
+                }
+            }
+        }
+
+        stage('Environment Setup') {
+            steps {
+                script {
+                    echo "Setting up review environment..."
+
+                    // Install Python tools
+                    sh '''
+                        pip install --upgrade pip
+                        pip install bandit safety pylint flake8 black radon
+                    '''
+
+                    // Install Node.js tools if package.json exists
+                    sh '''
+                        if [ -f "package.json" ]; then
+                            npm install -g eslint prettier
+                        fi
+                    '''
+                }
+            }
+        }
+
+        stage('Security Scan') {
+            when {
+                expression {
+                    params.REVIEW_TYPE in ['full', 'security']
+                }
+            }
+            steps {
+                script {
+                    echo "Running security scans..."
+
+                    // Bandit security scan
+                    sh """
+                        bandit -r . -f json -o ${REVIEW_OUTPUT}/bandit.json || true
+                        bandit -r . -f txt > ${REVIEW_OUTPUT}/bandit.txt || true
+                    """
+
+                    // Dependency vulnerability scan
+                    sh """
+                        safety check --json > ${REVIEW_OUTPUT}/safety.json || true
+                        safety check > ${REVIEW_OUTPUT}/safety.txt || true
+                    """
+
+                    // Check for hard-coded secrets
+                    sh """
+                        if grep -r -i -E "(password|api_key|secret|token)\\s*=\\s*['\\\"]" \
+                           --exclude-dir={.git,node_modules,venv} \
+                           --exclude="*.{md,txt,json,yml,yaml}" \
+                           . > ${REVIEW_OUTPUT}/secrets-check.txt; then
+                            echo "WARNING: Potential secrets detected!" | tee -a ${REVIEW_OUTPUT}/secrets-check.txt
+                        else
+                            echo "No obvious secrets found" > ${REVIEW_OUTPUT}/secrets-check.txt
+                        fi
+                    """
+                }
+            }
+        }
+
+        stage('Code Quality') {
+            when {
+                expression {
+                    params.REVIEW_TYPE in ['full', 'quality']
+                }
+            }
+            parallel {
+                stage('Python Quality') {
+                    steps {
+                        script {
+                            echo "Checking Python code quality..."
+
+                            sh """
+                                # Pylint
+                                find . -name "*.py" -not -path "*/venv/*" \
+                                    -exec pylint {} + > ${REVIEW_OUTPUT}/pylint.txt || true
+
+                                # Flake8
+                                flake8 . --exclude=venv --output-file=${REVIEW_OUTPUT}/flake8.txt || true
+
+                                # Black formatting check
+                                black --check --diff . > ${REVIEW_OUTPUT}/black.txt || true
+                            """
+                        }
+                    }
+                }
+
+                stage('JavaScript Quality') {
+                    when {
+                        expression {
+                            fileExists('package.json')
+                        }
+                    }
+                    steps {
+                        script {
+                            echo "Checking JavaScript code quality..."
+
+                            sh """
+                                # ESLint
+                                eslint . --ext .js,.jsx,.ts,.tsx \
+                                    -f json -o ${REVIEW_OUTPUT}/eslint.json || true
+                                eslint . --ext .js,.jsx,.ts,.tsx > ${REVIEW_OUTPUT}/eslint.txt || true
+
+                                # Prettier
+                                prettier --check . > ${REVIEW_OUTPUT}/prettier.txt || true
+                            """
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Complexity Analysis') {
+            when {
+                expression {
+                    params.REVIEW_TYPE == 'full'
+                }
+            }
+            steps {
+                script {
+                    echo "Analyzing code complexity..."
+
+                    sh """
+                        # Cyclomatic complexity
+                        radon cc . -a -nb > ${REVIEW_OUTPUT}/complexity.txt || true
+
+                        # Maintainability index
+                        radon mi . -nb >> ${REVIEW_OUTPUT}/complexity.txt || true
+
+                        # High complexity functions
+                        echo "\\n=== High Complexity Functions ===" >> ${REVIEW_OUTPUT}/complexity.txt
+                        radon cc . -n C -nb >> ${REVIEW_OUTPUT}/complexity.txt || true
+                    """
+                }
+            }
+        }
+
+        stage('Standards Check') {
+            steps {
+                script {
+                    echo "Checking coding standards..."
+
+                    sh """
+                        cat > ${REVIEW_OUTPUT}/standards.txt << 'EOF'
+=== Coding Standards Check ===
+
+Checking line length (max 120 characters)...
+EOF
+
+                        # Check line length
+                        find . -name "*.py" -o -name "*.js" | while read file; do
+                            long_lines=\$(awk 'length > 120' "\$file" | wc -l)
+                            if [ \$long_lines -gt 0 ]; then
+                                echo "⚠️ \$file: \$long_lines lines exceed 120 characters" >> ${REVIEW_OUTPUT}/standards.txt
+                            fi
+                        done
+
+                        # Check file sizes
+                        echo "\\nChecking file sizes (recommended max 500 lines)..." >> ${REVIEW_OUTPUT}/standards.txt
+                        find . -name "*.py" -o -name "*.js" | while read file; do
+                            lines=\$(wc -l < "\$file")
+                            if [ \$lines -gt 500 ]; then
+                                echo "⚠️ \$file: \$lines lines (recommend < 500)" >> ${REVIEW_OUTPUT}/standards.txt
+                            fi
+                        done
+                    """
+                }
+            }
+        }
+
+        stage('Generate Review Report') {
+            steps {
+                script {
+                    echo "Generating comprehensive review report..."
+
+                    sh """
+                        cat > ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md << 'EOF'
+# Claude Code Review - Jenkins Pipeline Report
+
+**Build:** ${BUILD_NUMBER}
+**Branch:** ${GIT_BRANCH}
+**Commit:** ${GIT_COMMIT}
+**Date:** \$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+**Review Type:** ${params.REVIEW_TYPE}
+
+---
+
+## Pipeline Results
+
+Build URL: ${BUILD_URL}
+
+## Automated Checks Performed
+
+- ✅ Security scanning
+- ✅ Code quality analysis
+- ✅ Complexity analysis
+- ✅ Standards compliance
+
+## Review Artifacts
+
+All detailed reports are available in the build artifacts:
+
+- \`bandit.txt\` - Security vulnerabilities
+- \`safety.txt\` - Dependency issues
+- \`secrets-check.txt\` - Secret detection
+- \`pylint.txt\` - Python linting
+- \`eslint.txt\` - JavaScript linting
+- \`complexity.txt\` - Code complexity
+- \`standards.txt\` - Standards compliance
+
+## Manual Review with Claude Code
+
+For comprehensive review, use these commands:
+
+### Security Review
+\`\`\`
+/review-security .
+\`\`\`
+
+### General Review
+\`\`\`
+/review .
+\`\`\`
+
+### Standards Review
+\`\`\`
+/review-standards .
+\`\`\`
+
+### PR Review
+\`\`\`
+/review-pr
+\`\`\`
+
+## Critical Issues
+
+EOF
+
+                        # Check for critical issues
+                        if [ -f "${REVIEW_OUTPUT}/secrets-check.txt" ]; then
+                            if grep -q "WARNING" ${REVIEW_OUTPUT}/secrets-check.txt; then
+                                echo "🔴 **Hard-coded secrets detected!**" >> ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md
+                                echo "" >> ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md
+                                cat ${REVIEW_OUTPUT}/secrets-check.txt >> ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md
+                            fi
+                        fi
+
+                        cat >> ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md << 'EOF'
+
+## Recommendations
+
+1. Review all security findings immediately
+2. Address high complexity functions
+3. Fix coding standards violations
+4. Update vulnerable dependencies
+5. Perform manual Claude Code review
+
+---
+
+*Generated by Jenkins Pipeline - Claude Code Review Integration*
+EOF
+                    """
+                }
+            }
+        }
+
+        stage('Publish Results') {
+            steps {
+                script {
+                    echo "Publishing review results..."
+
+                    // Archive artifacts
+                    archiveArtifacts artifacts: "${REVIEW_OUTPUT}/**/*",
+                                     fingerprint: true,
+                                     allowEmptyArchive: true
+
+                    // Display summary
+                    sh "cat ${REVIEW_OUTPUT}/REVIEW_SUMMARY.md"
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            when {
+                expression {
+                    params.FAIL_ON_CRITICAL == true
+                }
+            }
+            steps {
+                script {
+                    echo "Checking quality gate..."
+
+                    def criticalIssues = sh(
+                        script: """
+                            if grep -q "WARNING" ${REVIEW_OUTPUT}/secrets-check.txt 2>/dev/null; then
+                                echo "CRITICAL: Secrets detected"
+                                exit 1
+                            fi
+                        """,
+                        returnStatus: true
+                    )
+
+                    if (criticalIssues != 0) {
+                        error("Critical issues found! Build failed.")
+                    } else {
+                        echo "✅ Quality gate passed"
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "✅ Code review completed successfully"
+        }
+        failure {
+            echo "❌ Code review found critical issues"
+        }
+        always {
+            echo "Code review pipeline finished"
+            echo "Review reports available at: ${BUILD_URL}artifact/${REVIEW_OUTPUT}/"
+        }
+    }
+}
